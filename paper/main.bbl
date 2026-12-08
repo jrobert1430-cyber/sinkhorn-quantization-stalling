@@ -1,0 +1,43 @@
+\providecommand{\bysame}{\leavevmode\hbox to3em{\hrulefill}\thinspace}
+\providecommand{\MR}{\relax\ifhmode\unskip\space\fi MR }
+% \MRhref is called by the amsart/book/proc definition of \MR.
+\providecommand{\MRhref}[2]{%
+  \href{http://www.ams.org/mathscinet-getitem?mr=#1}{#2}
+}
+\providecommand{\href}[2]{#2}
+\begin{thebibliography}{10}
+
+\bibitem{birkhoff1957extensions}
+Garrett Birkhoff, \emph{Extensions of {Jentzsch}'s theorem}, Transactions of the American Mathematical Society \textbf{85} (1957), no.~1, 219--227.
+
+\bibitem{connolly2021stochastic}
+Michael~P. Connolly, Nicholas~J. Higham, and Theo Mary, \emph{Stochastic rounding and its probabilistic backward error analysis}, SIAM Journal on Scientific Computing \textbf{43} (2021), no.~1, A566--A585.
+
+\bibitem{croci2022stochastic}
+Matteo Croci, Massimiliano Fasi, Nicholas~J. Higham, Theo Mary, and Mantas Mikaitis, \emph{Stochastic rounding: Implementation, error analysis and applications}, Royal Society Open Science \textbf{9} (2022), no.~3, 211631.
+
+\bibitem{cuturi2013sinkhorn}
+Marco Cuturi, \emph{Sinkhorn distances: Lightspeed computation of optimal transport}, Advances in Neural Information Processing Systems (NeurIPS), vol.~26, 2013.
+
+\bibitem{franklin1989scaling}
+Joel Franklin and Jens Lorenz, \emph{On the scaling of multidimensional matrices}, Linear Algebra and its Applications \textbf{114--115} (1989), 717--735.
+
+\bibitem{gupta2015deep}
+Suyog Gupta, Ankur Agrawal, Kailash Gopalakrishnan, and Pritish Narayanan, \emph{Deep learning with limited numerical precision}, Proceedings of the 32nd International Conference on Machine Learning (ICML), Proceedings of Machine Learning Research, vol.~37, 2015, pp.~1737--1746.
+
+\bibitem{hopf1963inequality}
+Eberhard Hopf, \emph{An inequality for positive linear integral operators}, Journal of Mathematics and Mechanics \textbf{12} (1963), no.~5, 683--692.
+
+\bibitem{muller2025sinq}
+Lorenz~K. M\"uller, Philippe Bich, Jiawei Zhuang, Ahmet \c{C}elik, Luca Benfenati, and Lukas Cavigelli, \emph{{SINQ}: Sinkhorn-normalized quantization for calibration-free low-precision {LLM} weights}, arXiv:2509.22944, 2025.
+
+\bibitem{peyre2019computational}
+Gabriel Peyr\'e and Marco Cuturi, \emph{Computational optimal transport}, Foundations and Trends in Machine Learning \textbf{11} (2019), no.~5--6, 355--607.
+
+\bibitem{schmitzer2019stabilized}
+Bernhard Schmitzer, \emph{Stabilized sparse scaling algorithms for entropy regularized transport problems}, SIAM Journal on Scientific Computing \textbf{41} (2019), no.~3, A1443--A1481.
+
+\bibitem{sinkhorn1964relationship}
+Richard Sinkhorn, \emph{A relationship between arbitrary positive matrices and doubly stochastic matrices}, The Annals of Mathematical Statistics \textbf{35} (1964), no.~2, 876--879.
+
+\end{thebibliography}

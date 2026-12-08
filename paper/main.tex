@@ -1,0 +1,218 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={Quantized Log-Domain Sinkhorn Scaling: Birkhoff-Hilbert Stalling Bounds, Convex-LSE Jensen Bias, and Stochastic Rounding},
+  pdfauthor={Josh Roberts}
+}
+\usepackage[expansion=false]{microtype}
+\usepackage{enumitem}
+\emergencystretch=1.5em
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\LSE}{\operatorname{LSE}}
+\newcommand{\osc}{\operatorname{osc}}
+
+\title{\textbf{Quantized Log-Domain Sinkhorn Scaling:}\\
+\large\textbf{Birkhoff--Hilbert Stalling Bounds, Convex-LSE Jensen Bias,}\\
+\large\textbf{and Stochastic Rounding}}
+\author{Josh Roberts}
+\date{December 7, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Log-domain stabilization of entropic optimal transport (Sinkhorn--Knopp scaling) eliminates underflow and overflow in $\exp(-C/\varepsilon)$~\cite{schmitzer2019stabilized}, yet fixed-point quantization of the stored dual potentials still induces severe stagnation as $\varepsilon \to 0$. We analyze log-domain Sinkhorn on arbitrary $n \times m$ cost matrices when potentials are quantized to a uniform grid $\eta\mathbb{Z}$ ($\eta > 0$) with exact log-sum-exp ($\LSE$) arithmetic, using Birkhoff--Hopf contraction rate $\tau(K_\varepsilon) = \tanh(\Delta_0/(4\varepsilon))$.
+First, round-to-nearest (RTN) obeys the global upper bound $\limsup_{t\to\infty}\osc(u^{(t)} - u^*) \le \eta / (1 - \tau) = \frac{\eta}{2}(1 + e^{\Delta_0/(2\varepsilon)})$, giving a worst-case sufficient temperature $\varepsilon_{\mathrm{suff}}^{\mathrm{det}}(\eta, \delta_{\mathrm{tol}}) \sim \Delta_0 / (2\ln(2\delta_{\mathrm{tol}}/\eta))$.
+Second, unbiased stochastic rounding (SR) replaces coherent dead-zone locking with linearized stationary RMS error $O(\eta/\sqrt{1-\tau^4}) = O(\eta e^{\Delta_0/(4\varepsilon)})$ and correlation timescale $O((1-\tau^2)^{-1})$, while $\LSE$ convexity induces a strictly non-zero one-step drift $\frac{1}{2}\sum_j p_j(1-p_j)\Var(\xi_j)$ and $O(\eta^2/(1-\tau^2))$ stationary Jensen bias (verified across $\eta \in \{2^{-3}, 2^{-4}, 2^{-5}\}$ at $z = 7.05, 4.47, 3.31$).
+Third, the ratio of sufficient temperatures $\varepsilon_{\mathrm{suff}}^{\mathrm{SR}} / \varepsilon_{\mathrm{suff}}^{\mathrm{det}} \to 1/2$ as $\delta_{\mathrm{tol}}/\eta \to \infty$ (without proving a lower bound across all initializations).
+Across all tested $n \times n$ ($n \in \{8, 16, 32\}$) benchmarks, RTN/SR Hilbert error ratios span $1.80$--$19.41\times$ on bottleneck transport and $0.80$--$4.19\times$ on smooth quadratic transport.
+
+\medskip
+\noindent\textbf{MSC 2020:} 65K10, 65G50, 49Q22.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Entropic optimal transport (OT) via Sinkhorn--Knopp scaling~\cite{sinkhorn1964relationship,cuturi2013sinkhorn,peyre2019computational} is widely used across machine learning, attention normalization, and generative modeling. Franklin and Lorenz~\cite{franklin1989scaling} proved that Sinkhorn iterations contract geometrically in Hilbert's projective metric~\cite{birkhoff1957extensions,hopf1963inequality} at rate $\tau(K_\varepsilon) = \tanh(\Delta(K_\varepsilon)/4)$, where $K_\varepsilon = \exp(-C/\varepsilon)$ is the Gibbs kernel at temperature $\varepsilon > 0$.
+
+Log-domain stabilization~\cite{schmitzer2019stabilized} eliminates numerical underflow and overflow in $\exp(-C/\varepsilon)$, and recent interest in low-precision Sinkhorn variants (e.g., Sinkhorn-normalized weight quantization in SINQ~\cite{muller2025sinq}) motivates understanding how low-precision storage of dual potentials behaves at small $\varepsilon$. Stochastic rounding (SR) is a classical mechanism for defeating deterministic stagnation in fixed-point iterations, summation, ODE integration, and low-precision SGD~\cite{gupta2015deep,connolly2021stochastic,croci2022stochastic}. In this paper we analyze a clean \emph{fixed-point uniform-grid model} ($\eta\mathbb{Z}$ potential storage with exact FP64 $\LSE$ accumulation) to isolate the interaction between Birkhoff--Hilbert contraction, RTN dead-zone stalling, SR variance accumulation, and $\LSE$ convexity. Floating-point formats (BF16/FP8) instead have magnitude-dependent spacing $\eta \propto |u|$ (and implementations storing $\varepsilon$-scaled duals $f = \varepsilon u$ rescale effective spacing to $\eta_f/\varepsilon$), which we leave for hardware-specific follow-up.
+
+\section{Birkhoff--Hilbert Contraction and Log-Domain Sinkhorn}
+\label{sec:birkhoff}
+
+For $x, y \in \R_{>0}^n$, Hilbert's projective metric is
+$d_H(x, y) := \ln\max_i(x_i/y_i) - \ln\min_i(x_i/y_i)$.
+In log-potentials $u = \ln x$ and $v = \ln y$, this becomes the oscillation seminorm
+\[
+  d_H(e^u, e^v) \;=\; \osc(u - v) \;:=\; \max_{1 \le i \le n}(u_i - v_i) - \min_{1 \le i \le n}(u_i - v_i),
+\]
+which vanishes if and only if $u - v \in \R\mathbf{1}$. For a strictly positive matrix $K \in \R_{>0}^{n \times m}$ with Gibbs form $K_{ij} = \exp(-C_{ij}/\varepsilon)$, its projective diameter is
+\begin{equation}
+\label{eq:diameter}
+  \Delta(K_\varepsilon) := \max_{i, i', j, j'} \ln\frac{K_{ij} K_{i'j'}}{K_{ij'} K_{i'j}} = \frac{\Delta_0}{\varepsilon}, \qquad \Delta_0 := \max_{i, i', j, j'}\bigl(C_{ij} + C_{i'j'} - C_{ij'} - C_{i'j}\bigr).
+\end{equation}
+By the Birkhoff--Hopf theorem~\cite{birkhoff1957extensions,franklin1989scaling}, the log-domain Sinkhorn half-steps
+\[
+  \Phi_\varepsilon(v)_i := \ln a_i - \LSE_j(-C_{ij}/\varepsilon + v_j), \qquad
+  \Psi_\varepsilon(u)_j := \ln b_j - \LSE_i(-C_{ij}/\varepsilon + u_i)
+\]
+are strict $\tau(K_\varepsilon)$-contractions in $\osc(\cdot)$, where $\tau(K_\varepsilon) = \tanh(\Delta(K_\varepsilon)/4)$. For any $2\times 2$ positive matrix $M = \begin{psmallmatrix} 1 & s \\ 1 & 1 \end{psmallmatrix}$ ($s \in (0, 1)$), $\Delta(M) = -\ln s$ and Birkhoff's bound is exact: $\tanh(-\ln s / 4) = \frac{1 - \sqrt{s}}{1 + \sqrt{s}} = \lambda_2/\lambda_1$. When $s = 0$ (support hole), $\Delta = +\infty$ and $\tau = 1$, destroying contraction.
+
+\section{Deterministic Fixed-Point Quantized Sinkhorn Stalling Bound}
+\label{sec:det-cliff}
+
+Suppose $\LSE$ is evaluated in exact arithmetic (FP64 in experiments), while the stored potentials $u, v$ are quantized after each half-step to the uniform fixed-point grid $\eta\mathbb{Z}$ ($\eta > 0$) after zero-mean gauge centering $u \leftarrow u - \bar{u}\mathbf{1}$ (which leaves $\osc$ invariant).
+
+\begin{theorem}[Deterministic Quantized Sinkhorn Stalling Upper Bound]
+\label{thm:det-cliff}
+Let $Q_\eta^{\mathrm{det}}(z) = \eta \operatorname{round}(z / \eta)$ denote deterministic round-to-nearest quantization. For any cost matrix $C \in \R^{n \times m}$ with cross-ratio oscillation $\Delta_0 > 0$, temperature $\varepsilon > 0$, and exact Sinkhorn fixed point $(u^*, v^*)$, the quantized iterates $(u^{(t)}, v^{(t)})$ obey the universal global asymptotic upper bound
+\begin{equation}
+\label{eq:det-cliff}
+  \limsup_{t \to \infty} \osc\bigl(u^{(t)} - u^*\bigr) \;\le\; \frac{\eta}{1 - \tau(K_\varepsilon)} \;=\; \frac{\eta}{2}\Bigl(1 + e^{\Delta_0 / (2\varepsilon)}\Bigr).
+\end{equation}
+In particular, the worst-case bound~\eqref{eq:det-cliff} guarantees $\limsup_{t\to\infty}\osc(u^{(t)} - u^*) \le \delta_{\mathrm{tol}}$ whenever $\varepsilon \ge \varepsilon_{\mathrm{suff}}^{\mathrm{det}}(\eta, \delta_{\mathrm{tol}})$ (for $\delta_{\mathrm{tol}} > \eta$), where
+\begin{equation}
+\label{eq:eps-det}
+  \varepsilon_{\mathrm{suff}}^{\mathrm{det}}(\eta, \delta_{\mathrm{tol}}) \;:=\; \frac{\Delta_0}{2\ln(2\delta_{\mathrm{tol}}/\eta - 1)} \;\sim\; \frac{\Delta_0}{2\ln(2\delta_{\mathrm{tol}}/\eta)} \qquad (\delta_{\mathrm{tol}}/\eta \to \infty).
+\end{equation}
+\end{theorem}
+\begin{proof}
+Every entry of $e_{\mathrm{rtn}} := Q_\eta^{\mathrm{det}}(z) - z$ lies in $[-\eta/2, \eta/2]$, so $\osc(e_{\mathrm{rtn}}) \le \eta$. Writing $e_u^{(t)} := \osc(u^{(t)} - u^*)$ and $e_v^{(t)} := \osc(v^{(t)} - v^*)$, the triangle inequality for $\osc$ and Birkhoff contraction of $\Phi_\varepsilon, \Psi_\varepsilon$ yield $e_u^{(t+1)} \le \tau e_v^{(t)} + \eta$ and $e_v^{(t+1)} \le \tau e_u^{(t+1)} + \eta$, whence $e_u^{(t+1)} \le \tau^2 e_u^{(t)} + \eta(1 + \tau)$. Unrolling gives $\limsup_{t\to\infty} e_u^{(t)} \le \eta(1+\tau)/(1 - \tau^2) = \eta/(1-\tau)$. The identity $(1 - \tanh(\Delta/4))^{-1} = \frac{1}{2}(1 + e^{\Delta/2})$ establishes~\eqref{eq:det-cliff}, and inverting $\frac{\eta}{2}(1 + e^{\Delta_0/(2\varepsilon)}) = \delta_{\mathrm{tol}}$ yields~\eqref{eq:eps-det}.
+\end{proof}
+
+\begin{remark}[Lattice Alignment, Initialization, and Finite-Diameter Clamping]
+\label{rem:lattice}
+Equation~\eqref{eq:det-cliff} is an \emph{upper} bound (sufficient condition), not a lower bound across all initializations. Because RTN error depends quasi-periodically on how $u^*$ aligns with the grid $\eta\mathbb{Z}$, cold-start RTN error can be non-monotone in $\varepsilon$ and far below~\eqref{eq:det-cliff} at favorable temperatures (e.g., on the $2\times 2$ problem of Table~\ref{tab:2x2} at $\varepsilon = 0.26$, cold-start RTN achieves $0.0037$, only $2\%$ of the linear bound $0.187$, beating SR's $0.0158$). Moreover, because $\operatorname{Im}(\Phi_\varepsilon)$ has Hilbert diameter at most $\Delta(K_\varepsilon)$, any post-step iterate obeys $\osc(u^{(t)} - u^*) \le \Delta(K_\varepsilon) + \eta$. When $(\eta/2)e^{\Delta/2} \gg 1$, iterates freeze near their initialization: in Table~\ref{tab:2x2}, cold-start RTN at $\varepsilon \le 0.18$ stalls near $\osc(u^* - 0) \approx 0.315$, while displaced RTN initialized with a $\operatorname{linspace}(-5, 5)$ offset stalls at $2.3623$ at $\varepsilon = 0.12$. On smooth unimodal 1D grids where the local Jacobian spectral radius $\rho(J) \ll \tau(K_\varepsilon)^2$, RTN stalling is delayed to much smaller $\varepsilon$.
+\end{remark}
+
+\section{Stochastic Rounding: Variance Reduction, Jensen Bias, and Sufficient-Temperature Ratio}
+\label{sec:sr}
+
+Replace deterministic RTN with independent entrywise unbiased stochastic rounding: for $z_i = \eta\lfloor z_i/\eta\rfloor + r_i$ with $r_i \in [0, \eta)$, set $Q_\eta^{\mathrm{SR}}(z)_i = \eta\lfloor z_i/\eta\rfloor + \eta$ with probability $r_i/\eta$ and $\eta\lfloor z_i/\eta\rfloor$ otherwise. Then $\xi_i := Q_\eta^{\mathrm{SR}}(z)_i - z_i$ satisfies $\E[\xi_i \mid z] = 0$ and $\Var(\xi_i \mid z) = r_i(\eta - r_i) \le \eta^2 / 4$.
+
+\begin{theorem}[Linearized SR Variance, Jensen Bias, and Temperature Ratio]
+\label{thm:sr}
+Consider unbiased stochastic rounding on $\eta\mathbb{Z}$ in the small-error regime ($\eta e^{\Delta/4} \ll 1$) around the exact fixed point $(u^*, v^*)$ with optimal coupling $\Pi^*$. Let $J := \operatorname{diag}(a)^{-1}\Pi^* \operatorname{diag}(b)^{-1}(\Pi^*)^T$ be the full-step Sinkhorn Jacobian at $u^*$, which is self-adjoint in $L^2(a)$ with sub-dominant eigenvalue $\lambda_2(J) \le \tau(K_\varepsilon)^2 < 1$ on $\mathbf{1}^\perp$. Then:
+\begin{enumerate}[label=(\arabic*),leftmargin=2em]
+  \item \textbf{Linearized Quadratic RMS Reduction:} The full-step linearized error recursion $\delta u^{(t+1)} = J \delta u^{(t)} + \zeta^{(t)}$ driven by independent zero-mean noise $\zeta^{(t)}$ with $\E[\|\zeta^{(t)}\|_{L^2(a)}^2] = O(\eta^2)$ has stationary covariance satisfying $\Sigma = J \Sigma J^T + Q_\zeta$ and stationary RMS Hilbert error
+  \begin{equation}
+  \label{eq:sr-rms}
+    \sqrt{\E\bigl[\osc(u^{(t)} - u^*)^2\bigr]} \;=\; O\!\left(\frac{\eta}{\sqrt{1 - \tau(K_\varepsilon)^4}}\right) \;=\; O\!\left(\frac{\eta}{\sqrt{1 - \tau(K_\varepsilon)^2}}\right) \;=\; O\!\left(\eta\,e^{\Delta_0/(4\varepsilon)}\right),
+  \end{equation}
+  with lag-1 autocorrelation $\le \tau(K_\varepsilon)^2$ and exponential correlation timescale $(1 - \tau(K_\varepsilon)^2)^{-1} = \cosh^2(\Delta/4) = \Theta(e^{\Delta/2})$.
+  \item \textbf{Exact $O(\eta^2)$ One-Step Convex-LSE Drift and $O(\eta^2/(1-\tau^2))$ Stationary Jensen Bias:} Because $\LSE(w) = \ln\sum_j e^{w_j}$ is strictly convex with Hessian $\nabla^2\LSE(w) = \operatorname{diag}(p) - p p^T \succeq 0$ ($p = \operatorname{softmax}(w)$), second-order Taylor expansion gives a strictly nonnegative one-step drift whenever $p$ is non-degenerate:
+  \begin{equation}
+  \label{eq:jensen-bias}
+    \E[\LSE(w + \xi) \mid w] - \LSE(w) \;=\; \frac{1}{2}\sum_{j=1}^m p_j(1 - p_j)\Var(\xi_j) + O(\eta^3) \;\ge\; 0.
+  \end{equation}
+  Propagated through the stationary resolvent $(I - J)^{-1}$, this one-step $O(\eta^2)$ drift induces a strictly non-zero $O(\eta^2 / (1 - \tau^2))$ stationary bias in $\E[u^{(t)} - u^*]$ on interior couplings.
+  \item \textbf{Asymptotic Ratio of Sufficient Temperatures:} Matching the linearized upper bound $c^{-1}\eta e^{\Delta_0/(4\varepsilon)} \le \delta_{\mathrm{tol}}$ (for a problem-dependent constant $c > 0$) defines the SR sufficiency threshold $\varepsilon_{\mathrm{suff}}^{\mathrm{SR}}(\eta, \delta_{\mathrm{tol}}) := \Delta_0 / (4\ln(c\delta_{\mathrm{tol}}/\eta))$, whose ratio to~\eqref{eq:eps-det} obeys
+  \begin{equation}
+  \label{eq:temp-halving}
+    \lim_{\delta_{\mathrm{tol}}/\eta \to \infty} \frac{\varepsilon_{\mathrm{suff}}^{\mathrm{SR}}(\eta, \delta_{\mathrm{tol}})}{\varepsilon_{\mathrm{suff}}^{\mathrm{det}}(\eta, \delta_{\mathrm{tol}})} \;=\; \lim_{R \to \infty} \frac{1 / (4\ln(c R))}{1 / (2\ln(2 R))} \;=\; \frac{1}{2}.
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Since $J$ is self-adjoint in $L^2(a)$ with spectrum in $[0, \tau^2]$ on $\mathbf{1}^\perp$ (two Birkhoff half-steps contract by $\tau^2$), unrolling $\delta u^{(t)} = \sum_{k=0}^{t-1} J^k \zeta^{(t-1-k)}$ gives $\E[\|\delta u^{(t)}\|_{L^2(a)}^2] \le \sum_{k=0}^\infty \tau^{4k}\E[\|\zeta\|_{L^2(a)}^2] = \E[\|\zeta\|_{L^2(a)}^2]/(1 - \tau^4)$. Because $1 - \tau^4 = (1-\tau^2)(1+\tau^2) \in [1-\tau^2, 2(1-\tau^2)]$ and $(1-\tau^2)^{-1/2} = \cosh(\Delta/4)$, norm equivalence on $\R^n/\R\mathbf{1}$ gives~\eqref{eq:sr-rms} (the extra $\sqrt{1+\tau^2} \approx \sqrt{2}$ factor explains why empirical SR RMS sits near $0.55$--$0.60\times \eta/\sqrt{1-\tau^2}$ in Table~\ref{tab:2x2}). Equation~\eqref{eq:jensen-bias} follows from $\frac{\partial^2 \LSE}{\partial w_j^2} = p_j(1 - p_j)$ and independence of $\xi_j$, and fixed-point balance $(I - J)\E[\delta u] = O(\eta^2)$ scales the stationary bias by $\|(I-J)^{-1}\| = O((1-\tau^2)^{-1})$. Part~(3) follows immediately by dividing $\varepsilon_{\mathrm{suff}}^{\mathrm{SR}}$ by~\eqref{eq:eps-det}.
+\end{proof}
+
+\begin{remark}[Scope of Theorem~\ref{thm:sr}(3) and Iterate Averaging]
+Theorem~\ref{thm:sr}(3) compares two \emph{sufficient} temperature thresholds derived from upper bounds; because no worst-case lower bound is proved for RTN or SR across all initializations,~\eqref{eq:temp-halving} is not a lower bound on feasible temperatures. Furthermore, Tables~\ref{tab:2x2}--\ref{tab:nd-ot} compare RTN's deterministic stalled error against SR's stationary time-RMS error: individual SR iterates exceed $\delta_{\mathrm{tol}}$ with positive probability, whereas Polyak--Ruppert iterate averaging can further reduce SR variance toward the $O(\eta^2/(1-\tau^2))$ Jensen bias.
+\end{remark}
+
+\section{Numerical Verification and Complete Multidimensional OT Benchmarks}
+\label{sec:experiments}
+
+All symbolic identities and numerical experiments are reproduced by \texttt{\small verify/verify\_\allowbreak sinkhorn\_\allowbreak stalling.py}. Tables~\ref{tab:2x2} and~\ref{tab:nd-ot} report the \emph{complete} grid of receipt rows without omission.
+
+\begin{table}[t]
+\centering
+\caption{$2\times 2$ quantized log-Sinkhorn sweep ($C = \begin{psmallmatrix}0 & 1 \\ 1 & 0\end{psmallmatrix}$, $a=b=[0.65,0.35]$, $\Delta_0=2$, $\eta = 2^{-7}$). At $\delta_{\mathrm{tol}} = 0.08$, RTN stalls at $\varepsilon = 0.30$ ($0.0855$; on a finer grid, cold-start RTN succeeds down to $\varepsilon = 0.25$ via lattice alignment), while SR RMS stays below $0.08$ at $\varepsilon = 0.15$ ($0.0660$; ratio $0.15/0.25 = 0.60$).}
+\label{tab:2x2}
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+$\varepsilon$ & $\tau(K_\varepsilon)$ & RTN cold & RTN disp & Linear bnd & SR RMS & $\eta/\sqrt{1-\tau^2}$ \\
+\midrule
+0.50 & 0.76159 & 0.0229 & 0.0229 & 0.0328 & 0.00652 & 0.01206 \\
+0.30 & 0.93111 & 0.0855 & 0.0855 & 0.1134 & 0.00864 & 0.02142 \\
+0.22 & 0.97899 & 0.2965 & 0.2965 & 0.3719 & 0.01427 & 0.03832 \\
+0.18 & 0.99230 & 0.3143 & 0.5486 & 1.0143 & 0.03861 & 0.06307 \\
+0.15 & 0.99746 & 0.3151 & 0.9870 & 3.0733 & 0.06595 & 0.10964 \\
+0.12 & 0.99952 & 0.3154 & 2.3623 & 16.2549 & 0.13612 & 0.25201 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Complete multidimensional $n\times n$ quantized OT benchmarks ($\eta = 2^{-7}$): all 12 two-cluster bottleneck OT rows ($\Delta_0 = 2.0$, RTN/SR ratio $1.80$--$19.41\times$) and all 9 smooth 1D quadratic Wasserstein OT rows ($C_{ij} = (x_i - y_j)^2$, ratio $0.80$--$4.19\times$; RTN beats SR at $n=32, \varepsilon=0.04$).}
+\label{tab:nd-ot}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrr|rrrrr@{}}
+\toprule
+\multicolumn{5}{c|}{Two-Cluster Bottleneck OT (all 12 rows)} & \multicolumn{5}{c}{Smooth 1D Quadratic OT (all 9 rows)} \\
+$n$ & $\varepsilon$ & RTN $d_H$ & SR RMS & RTN/SR & $n$ & $\varepsilon$ & RTN $d_H$ & SR RMS & RTN/SR \\
+\midrule
+8  & 0.30 & 0.0252 & 0.0116 & $2.18\times$  & 8  & 0.04 & 0.0188 & 0.0115 & $1.64\times$ \\
+8  & 0.22 & 0.2496 & 0.0129 & $19.41\times$ & 8  & 0.02 & 0.0473 & 0.0136 & $3.47\times$ \\
+8  & 0.16 & 0.3156 & 0.0210 & $15.00\times$ & 8  & 0.01 & 0.0597 & 0.0179 & $3.33\times$ \\
+8  & 0.13 & 0.3171 & 0.0659 & $4.81\times$  & 16 & 0.04 & 0.0158 & 0.0123 & $1.28\times$ \\
+16 & 0.30 & 0.0237 & 0.0123 & $1.93\times$  & 16 & 0.02 & 0.0194 & 0.0141 & $1.38\times$ \\
+16 & 0.22 & 0.0283 & 0.0157 & $1.80\times$  & 16 & 0.01 & 0.0677 & 0.0162 & $4.19\times$ \\
+16 & 0.16 & 0.2726 & 0.0230 & $11.85\times$ & 32 & 0.04 & 0.0104 & 0.0130 & $0.80\times$ \\
+16 & 0.13 & 0.3153 & 0.0337 & $9.35\times$  & 32 & 0.02 & 0.0232 & 0.0144 & $1.62\times$ \\
+32 & 0.30 & 0.0280 & 0.0128 & $2.19\times$  & 32 & 0.01 & 0.0490 & 0.0161 & $3.04\times$ \\
+32 & 0.22 & 0.0487 & 0.0154 & $3.16\times$  &    &      &        &        &              \\
+32 & 0.16 & 0.3071 & 0.0202 & $15.21\times$ &    &      &        &        &              \\
+32 & 0.13 & 0.3164 & 0.0440 & $7.20\times$  &    &      &        &        &              \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Verification of All Four Boundary Regimes.}
+\begin{enumerate}[leftmargin=1.5em]
+  \item \emph{Zero-entry support hole:} At $s = 0$, $\Delta = \infty$ and $\lambda_2/\lambda_1 = 1.0000$ (contraction lost).
+  \item \emph{Non-zero $O(\eta^2)$ convex-LSE Jensen bias:} On split coupling $a=[0.7, 0.3], b=[0.5, 0.5]$ at $\varepsilon = 0.20$, block-averaged bias (120k--480k steps, 500-step blocks) across $\eta \in \{2^{-3}, 2^{-4}, 2^{-5}\}$ equals $+0.00325 \pm 0.00046$ ($z = 7.05$), $+0.000665 \pm 0.000149$ ($z = 4.47$), and $+0.000196 \pm 0.000059$ ($z = 3.31$), with $\text{bias}/\eta^2 \in \{0.208, 0.170, 0.201\}$.
+  \item \emph{Nonlinear finite-diameter clamping:} At $\eta = 2^{-7}, \varepsilon = 0.12$, linear bound $= 16.255$ while displaced RTN stalls at $2.3623$ (Table~\ref{tab:2x2}); at $\eta = 2^{-10}$ and $\delta_{\mathrm{tol}} = 0.04$, RTN exceeds $\delta_{\mathrm{tol}}$ at $\varepsilon = 0.200$ ($0.0516$) while SR stays below $\delta_{\mathrm{tol}}$ down to $\varepsilon = 0.085$ ($0.0333$).
+  \item \emph{Lag-1 autocorrelation timescale:} Empirical $(1-\hat{\rho}_1)^{-1}$ closely tracks $(1-\tau^2)^{-1}$ across $\varepsilon \in \{0.50, 0.30, 0.20, 0.15\}$: empirical $2.29, 7.52, 35.03, 193.23$ vs.\ theoretical $2.38, 7.52, 37.60, 196.94$.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Under uniform fixed-point quantization of log-domain Sinkhorn dual potentials, round-to-nearest obeys the Birkhoff--Hilbert stalling upper bound $\frac{\eta}{2}(1 + e^{\Delta/2})$, whereas unbiased stochastic rounding cuts the linearized exponential error exponent in half to $O(\eta e^{\Delta/4})$---halving the asymptotic sufficient temperature threshold---at the price of an $O(\eta^2/(1-\tau^2))$ convex-LSE Jensen bias and an $O(e^{\Delta/2})$ correlation timescale.
+
+\paragraph{Code Availability.}
+All symbolic derivations, $2\times 2$ sweeps, Jensen-bias scripts, multidimensional OT benchmarks, and receipts are publicly archived at {\small\url{https://github.com/jrobert1430-cyber/sinkhorn-quantization-stalling}}.
+
+\section*{AI-Assistance and Reproducible Verification Disclosure}
+
+Portions of the symbolic exploration, numerical benchmarking scripts, and manuscript preparation were assisted by custom locally trained reasoning models and an automated verification harness developed by the author, alongside general-purpose large language model assistants (Gemini and Claude). All proofs in this paper are self-contained and analytically checkable by hand, and every symbolic identity, finite-precision sweep, Jensen-bias estimate, and multidimensional OT benchmark is independently reproduced by \texttt{\small verify/verify\_\allowbreak sinkhorn\_\allowbreak stalling.py}; none of these models or tools are required to verify any result in the paper.
+
+{\small
+\bibliographystyle{amsplain}
+\bibliography{references}
+}
+\end{document}

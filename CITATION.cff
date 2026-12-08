@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this verification suite or manuscript, please cite it as below."
+title: "Quantized Log-Domain Sinkhorn Scaling: Birkhoff-Hilbert Stalling Bounds, Convex-LSE Jensen Bias, and Stochastic Rounding"
+type: software
+version: "1.1.0"
+date-released: "2026-12-07"
+license:
+  - Apache-2.0
+  - CC-BY-4.0
+repository-code: "https://github.com/jrobert1430-cyber/sinkhorn-quantization-stalling"
+authors:
+  - family-names: "Roberts"
+    given-names: "Josh"
+keywords:
+  - optimal transport
+  - Sinkhorn algorithm
+  - Birkhoff-Hopf contraction
+  - stochastic rounding
+  - fixed-point quantization
+  - Jensen inequality
+abstract: >-
+  Analytic proofs and reproducible symbolic/numerical verification suite characterizing
+  fixed-point quantization of log-domain Sinkhorn scaling: Birkhoff-Hilbert round-to-nearest
+  stalling upper bounds (eta/2)(1 + exp(Delta/2)), quadratic RMS variance reduction under
+  unbiased stochastic rounding O(eta exp(Delta/4)), the 1/2 asymptotic ratio of sufficient
+  temperatures, the O(eta^2/(1-tau^2)) convex-LSE Jensen bias, and full multidimensional
+  bottleneck and smooth optimal transport benchmarks.
